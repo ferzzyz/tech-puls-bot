@@ -8,9 +8,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+
+from selection import article_score
 
 TOKEN = os.environ['TELEGRAM_BOT_TOKEN'].strip()
 CHANNEL = os.environ['TELEGRAM_CHANNEL_ID'].strip()
@@ -241,17 +243,14 @@ def main():
     for feed in FEEDS[CATEGORY]:
         try:
             for article in parse_feed(get(feed)):
-                if article['date'] and not now - timedelta(days=3) <= article['date'] <= now + timedelta(hours=2):
-                    continue
                 key = key_for(article)
                 tkey = title_key(article['title'])
                 if key in posted or tkey in posted_titles or (key, tkey) in seen:
                     continue
-                title_matches = sum(bool(re.search(p, article['title'], re.I)) for p in PATTERNS[CATEGORY])
-                description_matches = sum(bool(re.search(p, article['description'], re.I)) for p in PATTERNS[CATEGORY])
-                if title_matches == 0 and description_matches < 2:
+                score = article_score(article, PATTERNS[CATEGORY], now)
+                if score is None:
                     continue
-                article['score'] = title_matches * 3 + description_matches
+                article['score'] = score
                 candidates.append(article)
                 seen.add((key, tkey))
         except (urllib.error.URLError, ET.ParseError, TimeoutError, ValueError) as exc:
