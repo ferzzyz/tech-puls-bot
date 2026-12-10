@@ -8,11 +8,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from selection import article_score
+from selection import article_score, is_news_event
 
 TOKEN = os.environ['TELEGRAM_BOT_TOKEN'].strip()
 CHANNEL = os.environ['TELEGRAM_CHANNEL_ID'].strip()
@@ -197,7 +197,8 @@ def upload_photo(image, caption, mime, extension):
         raise RuntimeError(f'Telegram sendPhoto HTTP {exc.code}: {detail}') from None
 
 
-def publish(text, image_url=None, title=None):
+def publish(text, image_url=None, title=None, category=None):
+    category = category or CATEGORY
     # Telegram photo captions are limited to 1024 characters after entity parsing.
     if image_url and len(html.unescape(re.sub(r'<[^>]+>', '', text))) <= 1000:
         try:
@@ -211,7 +212,7 @@ def publish(text, image_url=None, title=None):
     if title and len(html.unescape(re.sub(r'<[^>]+>', '', text))) <= 1000:
         try:
             from news_card import render_card
-            card = render_card(title, LABEL[CATEGORY], CATEGORY)
+            card = render_card(title, LABEL[category], category)
         except (ImportError, OSError, ValueError) as exc:
             print(f'Card unavailable: {type(exc).__name__}')
         else:
@@ -232,49 +233,84 @@ def publish(text, image_url=None, title=None):
 
 
 def main():
-    if CATEGORY not in FEEDS:
+    extra = CATEGORY == 'extra'
+    if not extra and CATEGORY not in FEEDS:
         raise ValueError('CATEGORY must be ai, gadgets, or it')
     data = json.loads(STATE.read_text(encoding='utf-8')) if STATE.exists() else {'posted': []}
     posted = set(data.get('posted', []))
     posted_titles = set(data.get('posted_titles', []))
     now = datetime.now(timezone.utc)
-    candidates = []
+    moscow = timezone(timedelta(hours=3))
+    day = now.astimezone(moscow).date().isoformat()
+    extra_state = data.get('extra_state', {})
+    if extra_state.get('day') != day:
+        extra_state = {'day': day, 'posts': [], 'seen': []}
+    if extra and (not 9 <= now.astimezone(moscow).hour < 19 or len(extra_state['posts']) >= 2):
+        print('Outside additional publication window or daily limit reached.')
+        return
+
+    # Fetch shared feeds once. An article is scored only for the rubrics that use its feed.
+    feed_categories = {}
+    for category in (FEEDS if extra else [CATEGORY]):
+        for feed in FEEDS[category]:
+            feed_categories.setdefault(feed, []).append(category)
+    previous = set(extra_state['seen']) if extra else set()
+    observed = set()
     seen = set()
-    for feed in FEEDS[CATEGORY]:
+    candidates = []
+    for feed, categories in feed_categories.items():
         try:
             for article in parse_feed(get(feed)):
                 key = key_for(article)
                 tkey = title_key(article['title'])
-                if key in posted or tkey in posted_titles or (key, tkey) in seen:
+                if key in posted or tkey in posted_titles:
                     continue
-                score = article_score(article, PATTERNS[CATEGORY], now)
-                if score is None:
-                    continue
-                article['score'] = score
-                candidates.append(article)
-                seen.add((key, tkey))
+                if extra:
+                    window = timedelta(minutes=60 if 'checked' in extra_state else 30)
+                    if not article['date'] or not now - window <= article['date'] <= now:
+                        continue
+                    observed.add(key)
+                    if key in previous or not is_news_event(article['title']):
+                        continue
+                for category in categories:
+                    score = article_score(article, PATTERNS[category], now)
+                    if score is not None and (not extra or score >= 9):
+                        identity = (category, key, tkey)
+                        if identity not in seen:
+                            candidates.append(dict(article, category=category, score=score))
+                            seen.add(identity)
         except (urllib.error.URLError, ET.ParseError, TimeoutError, ValueError) as exc:
             print(f'Feed unavailable: {feed}: {type(exc).__name__}')
+    if extra:
+        extra_state.update(checked=True, seen=sorted(previous | observed))
+        data['extra_state'] = extra_state
     if not candidates:
+        if extra:
+            STATE.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         print('No suitable new articles. Nothing published.')
         return
     candidates.sort(key=lambda a: (a['score'], a['date'] or datetime.min.replace(tzinfo=timezone.utc)), reverse=True)
     article = candidates[0]
+    category = article['category']
+    if extra and datetime.now(timezone.utc).astimezone(moscow).hour >= 19:
+        return
     title = compact(article['title'], 180)
     description = compact(article['description'], 260)
     if description.casefold() == article['title'].casefold() or description.casefold() in article['title'].casefold():
         description = ''
-    message = f"{EMOJI[CATEGORY]} <b>{html.escape(title)}</b>\n\n"
+    message = f"{EMOJI[category]} <b>{html.escape(title)}</b>\n\n"
     if description:
         message += f"{html.escape(description)}\n\n"
-    message += f"🔗 <a href=\"{html.escape(article['link'], quote=True)}\">Читать источник ↗</a>\n\n⚡ @tech_puls3 · {LABEL[CATEGORY]}"
-    publish(message, article.get('image'), article['title'])
+    message += f"🔗 <a href=\"{html.escape(article['link'], quote=True)}\">Читать источник ↗</a>\n\n⚡ @tech_puls3 · {LABEL[category]}"
+    publish(message, article.get('image'), article['title'], category)
+    if extra:
+        extra_state['posts'].append(key_for(article))
     posted.add(key_for(article))
     posted_titles.add(title_key(article['title']))
     data['posted'] = sorted(posted)
     data['posted_titles'] = sorted(posted_titles)
     STATE.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    print(f'Published {CATEGORY}: {article["title"]}')
+    print(f'Published {category}: {article["title"]}')
 
 
 if __name__ == '__main__':
