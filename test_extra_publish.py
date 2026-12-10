@@ -33,19 +33,21 @@ class ExtraRuns(unittest.TestCase):
         with patch.object(bot, 'CATEGORY', category), patch.object(bot, 'get', return_value=ET.tostring(feed)):
             bot.main()
 
-    def test_limit_history_and_date_reset(self):
+    def test_three_additional_posts_and_date_reset(self):
         self.check(['Компания представила смартфон Alpha'])
         self.check(['Компания представила смартфон Alpha'])
+        self.now += timedelta(minutes=30)
         self.check(['Компания выпустила обновление Windows Beta'])
+        self.now += timedelta(minutes=30)
         self.check(['Компания представила планшет Gamma'])
-        self.assertEqual(self.sender.call_count, 2)
-        self.assertEqual([c.args[3] for c in self.sender.call_args_list], ['gadgets', 'it'])
+        self.assertEqual(self.sender.call_count, 3)
+        self.assertEqual([c.args[3] for c in self.sender.call_args_list], ['gadgets', 'it', 'gadgets'])
         self.check(['Компания представила планшет Gamma'], 'gadgets')
         self.assertEqual(self.sender.call_count, 3)
         history = json.loads(self.state.read_text())
         self.assertIn('legacy', history['posted'])
         self.assertIn('old-title', history['posted_titles'])
-        self.assertEqual(len(history['extra_state']['posts']), 2)
+        self.assertEqual(len(history['extra_state']['posts']), 3)
         self.now += timedelta(days=1)
         self.check(['Компания представила нейросеть Delta'])
         self.assertEqual(self.sender.call_count, 4)
@@ -61,7 +63,7 @@ class ExtraRuns(unittest.TestCase):
         self.check(['Компания представила смартфон Night'])
         self.assertEqual(self.sender.call_count, 1)
 
-    def test_failure_does_not_consume_quota(self):
+    def test_failure_does_not_save_history(self):
         self.sender.side_effect = RuntimeError('simulated failure')
         with self.assertRaises(RuntimeError):
             self.check(['Компания представила смартфон Retry'])
