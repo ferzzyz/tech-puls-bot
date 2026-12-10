@@ -245,8 +245,8 @@ def main():
     extra_state = data.get('extra_state', {})
     if extra_state.get('day') != day:
         extra_state = {'day': day, 'posts': [], 'seen': []}
-    if extra and (not 9 <= now.astimezone(moscow).hour < 19 or len(extra_state['posts']) >= 2):
-        print('Outside additional publication window or daily limit reached.')
+    if extra and not 9 <= now.astimezone(moscow).hour < 19:
+        print('Outside additional publication window.')
         return
 
     # Fetch shared feeds once. An article is scored only for the rubrics that use its feed.
