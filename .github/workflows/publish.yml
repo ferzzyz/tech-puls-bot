@@ -18,6 +18,7 @@ on:
     - cron: '0 6 * * *'
     - cron: '0 11 * * *'
     - cron: '0 16 * * *'
+    - cron: '7,37 6-15 * * *'  # 09:07 through 18:37 Moscow
 
 permissions:
   contents: write
@@ -25,6 +26,7 @@ permissions:
 concurrency:
   group: tech-puls-publisher
   cancel-in-progress: false
+  queue: max
 
 jobs:
   publish:
@@ -33,6 +35,11 @@ jobs:
     steps:
       - name: Get files
         uses: actions/checkout@v4
+
+      - name: Read latest publication history
+        run: |
+          git fetch origin main
+          git show origin/main:posted.json > posted.json
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -56,6 +63,7 @@ jobs:
               '0 6 * * *') CATEGORY=ai ;;
               '0 11 * * *') CATEGORY=gadgets ;;
               '0 16 * * *') CATEGORY=it ;;
+              '7,37 6-15 * * *') CATEGORY=extra ;;
               *) echo "Unknown schedule"; exit 1 ;;
             esac
           else
@@ -96,6 +104,9 @@ jobs:
                   current[key] = sorted(
                       set(current.get(key, [])) | set(new.get(key, []))
                   )
+
+          if "extra_state" in new:
+              current["extra_state"] = new["extra_state"]
 
           path.write_text(
               json.dumps(current, ensure_ascii=False, indent=2) + "\n",
