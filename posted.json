@@ -388,5 +388,18 @@
     "fcc7cb102d22ecdd91cfd32b03bca3df37e751012bc675dfbf3b0374c31055f1",
     "feab95d7a9d1922bea1143f0188f845e361374fb72f307a4d43aa25c1c7ec3ac",
     "fead7ad80da2f170733ff4669c7c922d3e51486a7ac3495f8bc4834e0cef142e"
-  ]
+  ],
+  "extra_state": {
+    "day": "2026-12-17",
+    "posts": [],
+    "seen": [
+      "11d62d00f84dc3c4520d97551f7274b258e4fce7bf65fde9642b8e4f4e60039a",
+      "50b45cfd7ae49d45cbf8fe185cc99a1b20f31b4a1468ec0a179915e984742fdc",
+      "637ecefc2255637bef70e60f37f07c2fde1b717e6f6cca9d8f1bfb119a4e24f1",
+      "69b3da73374a15441eb5d63fd19fc9aa9d67e0327579e389adea367d57f90a1c",
+      "9e4ff6516042cfedfc2cb0b089b96a5a3b44dbda6a6da5a879d42c2c78512740",
+      "b3f6ea9da5ef8232d6390bcc118a8396534e304fac86093c017e7b6956e67bd4"
+    ],
+    "checked": true
+  }
 }
