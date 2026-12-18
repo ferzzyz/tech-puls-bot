@@ -15,9 +15,9 @@ on:
           - it
 
   schedule:
-    - cron: '0 6 * * *'
-    - cron: '0 11 * * *'
-    - cron: '0 16 * * *'
+    - cron: '13 6 * * *'
+    - cron: '13 11 * * *'
+    - cron: '13 16 * * *'
     - cron: '7,37 6-15 * * *'  # 09:07 through 18:37 Moscow
 
 permissions:
@@ -60,9 +60,9 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "schedule" ]; then
             case "$SCHEDULE" in
-              '0 6 * * *') CATEGORY=ai ;;
-              '0 11 * * *') CATEGORY=gadgets ;;
-              '0 16 * * *') CATEGORY=it ;;
+              '13 6 * * *') CATEGORY=ai ;;
+              '13 11 * * *') CATEGORY=gadgets ;;
+              '13 16 * * *') CATEGORY=it ;;
               '7,37 6-15 * * *') CATEGORY=extra ;;
               *) echo "Unknown schedule"; exit 1 ;;
             esac
