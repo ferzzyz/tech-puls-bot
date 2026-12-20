@@ -270,7 +270,8 @@ def main():
                     if not article['date'] or not now - window <= article['date'] <= now:
                         continue
                     observed.add(key)
-                    if key in previous or not is_news_event(article['title']):
+                    # Observed is diagnostic only; deduplicate against actual publications.
+                    if not is_news_event(article['title']):
                         continue
                 for category in categories:
                     score = article_score(article, PATTERNS[category], now)
